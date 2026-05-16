@@ -1,101 +1,180 @@
-import Image from "next/image";
+"use client"
 
-export default function Home() {
+import { useState, useMemo } from "react"
+import { Heart, Star, Mountain, Type, Shuffle } from "lucide-react"
+
+import photos, { type Photo } from "@/data/photos"
+import { sampleTarget, type DrawKind, type TargetSpec } from "@/lib/sampleTarget"
+import { buildMosaic } from "@/lib/buildMosaic"
+import MosaicCanvas from "@/components/MosaicCanvas"
+
+// ── Constants ────────────────────────────────────────────────────────────────
+
+const SIZE = 20
+
+const TARGETS: Record<DrawKind, TargetSpec> = {
+  heart:    { drawKind: "heart",    palette: ["#FBBFCA", "#BE123C"] },
+  star:     { drawKind: "star",     palette: ["#FEF08A", "#A16207"] },
+  mountain: { drawKind: "mountain", palette: ["#A7F3D0", "#064E3B"] },
+  letter:   { drawKind: "letter",   palette: ["#BAE6FD", "#075985"], letter: "T" },
+}
+
+const PRESET_ICONS: Record<DrawKind, typeof Heart> = {
+  heart: Heart, star: Star, mountain: Mountain, letter: Type,
+}
+
+const PRESET_LABELS: Record<DrawKind, string> = {
+  heart: "Heart", star: "Star", mountain: "Mountain", letter: "Letter T",
+}
+
+// ── Component ────────────────────────────────────────────────────────────────
+
+export default function MosaicStudio() {
+  const [targetId, setTargetId]       = useState<DrawKind>("heart")
+  const [diversity, setDiversity]     = useState(70)
+  const [seed, setSeed]               = useState(1)
+  const [hoveredPhoto, setHoveredPhoto] = useState<Photo | null>(null)
+
+  // sampleTarget uses browser canvas — returns [] during SSR (guard inside fn)
+  const sampled = useMemo(
+    () => sampleTarget(TARGETS[targetId], SIZE),
+    [targetId],
+  )
+
+  const cells = useMemo(
+    () => buildMosaic(sampled, photos, diversity, seed),
+    [sampled, diversity, seed],
+  )
+
   return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-8 row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="https://nextjs.org/icons/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-semibold">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
+    <div className="h-screen w-screen flex overflow-hidden">
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="https://nextjs.org/icons/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
+      {/* ── Left Sidebar ───────────────────────────────────────────────────── */}
+      <aside className="w-[280px] flex-shrink-0 border-r border-border bg-sidebar flex flex-col p-6">
+
+        {/* Photo strip */}
+        <div className="mb-8">
+          <h2 className="font-serif text-lg font-semibold text-foreground mb-4 tracking-wide">
+            Uploaded photos
+          </h2>
+          <div className="grid grid-cols-5 gap-1.5">
+            {photos.map((photo) => (
+              <div
+                key={photo.id}
+                className="aspect-square rounded-sm cursor-pointer transition-transform hover:scale-110 hover:z-10"
+                style={{
+                  backgroundImage: `url(${photo.src})`,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                }}
+                onMouseEnter={() => setHoveredPhoto(photo)}
+                onMouseLeave={() => setHoveredPhoto(null)}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Shape presets */}
+        <div className="mb-8">
+          <h2 className="font-serif text-lg font-semibold text-foreground mb-4 tracking-wide">
+            Shape presets
+          </h2>
+          <div className="grid grid-cols-2 gap-3">
+            {(Object.keys(PRESET_ICONS) as DrawKind[]).map((id) => {
+              const Icon = PRESET_ICONS[id]
+              const active = targetId === id
+              return (
+                <button
+                  key={id}
+                  onClick={() => setTargetId(id)}
+                  className={[
+                    "aspect-square rounded border-2 flex flex-col items-center justify-center gap-2 transition-all duration-200",
+                    active
+                      ? "border-primary bg-primary/10"
+                      : "border-border bg-card hover:border-primary/50",
+                  ].join(" ")}
+                >
+                  <Icon
+                    className={`w-8 h-8 ${active ? "text-primary" : "text-muted-foreground"}`}
+                    strokeWidth={1.5}
+                  />
+                  <span className={`font-mono text-[10px] uppercase tracking-wider ${active ? "text-primary" : "text-muted-foreground"}`}>
+                    {PRESET_LABELS[id]}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Diversity slider */}
+        <div className="mb-8">
+          <label className="block font-serif text-lg font-semibold text-foreground mb-4 tracking-wide">
+            Color matching strength
+          </label>
+          <div className="space-y-2">
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value={diversity}
+              onChange={(e) => setDiversity(+e.target.value)}
+              className="w-full h-1.5 bg-input rounded-full appearance-none cursor-pointer accent-primary"
             />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:min-w-44"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+            <div className="flex justify-between">
+              <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-wider">Loose</span>
+              <span className="font-mono text-[11px] text-primary font-medium">{diversity}%</span>
+              <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-wider">Strict</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex-1" />
+
+        {/* Re-shuffle */}
+        <button
+          onClick={() => setSeed((s) => s + 1)}
+          className="w-full py-3.5 px-4 bg-foreground text-background rounded flex items-center justify-center gap-2.5 hover:bg-foreground/90 transition-colors"
+        >
+          <Shuffle className="w-4 h-4" strokeWidth={2} />
+          <span className="font-sans text-sm font-medium tracking-wide">Re-shuffle</span>
+        </button>
+      </aside>
+
+      {/* ── Main canvas area ────────────────────────────────────────────────── */}
+      <main className="flex-1 flex flex-col p-8 lg:p-12">
+        <div className="flex-1 flex items-center justify-center">
+          <div className="w-full max-w-[600px] bg-card border border-border rounded shadow-sm">
+            <MosaicCanvas
+              cells={cells}
+              photos={photos}
+              size={SIZE}
+              seed={seed}
+              onHover={setHoveredPhoto}
+            />
+          </div>
+        </div>
+
+        {/* Meta row */}
+        <div className="h-8 flex items-center justify-center border-t border-border/50 mt-4 pt-4">
+          {hoveredPhoto ? (
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {hoveredPhoto.label}
+              &nbsp;·&nbsp;
+              <span style={{ color: hoveredPhoto.c1 }}>■</span>
+              {" "}{hoveredPhoto.c1.toUpperCase()}
+              &nbsp;→&nbsp;
+              <span style={{ color: hoveredPhoto.c2 }}>■</span>
+              {" "}{hoveredPhoto.c2.toUpperCase()}
+              &nbsp;·&nbsp;{hoveredPhoto.cat}
+            </span>
+          ) : (
+            <span className="font-mono text-[11px] text-muted-foreground/50">
+              Hover over a tile for details
+            </span>
+          )}
         </div>
       </main>
-      <footer className="row-start-3 flex gap-6 flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
     </div>
-  );
+  )
 }
